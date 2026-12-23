@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI SiteBuilder — استوديو بناء المواقع السحابي</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Cairo', sans-serif; background-color: #131314; color: #e3e3e3; margin: 0; overflow-x: hidden; }
+    .gemini-gradient { background: linear-gradient(90deg, #4285f4 0%, #9b72cb 50%, #e66876 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; display: inline-block; }
+    .tpl-card { transition: transform 180ms cubic-bezier(.22,1,.36,1), border-color 180ms ease, background-color 180ms ease; }
+    .tpl-card:hover { transform: translateY(-4px) scale(1.01); background-color: #252729; }
+    .tpl-card:active { transform: scale(0.97); }
+    .press-anim { transition: transform 140ms cubic-bezier(.22,1,.36,1), background-color 140ms ease; }
+    .press-anim:hover { transform: translateY(-1px); }
+    .press-anim:active { transform: scale(0.96); }
+    @keyframes fadeSlideIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .view-enter { animation: fadeSlideIn 200ms cubic-bezier(.22,1,.36,1) both; }
+  </style>
+</head>
+<body class="min-h-screen flex bg-[#131314] text-[#e3e3e3]">
+
+  <div id="sidebarBackdrop" onclick="closeSidebar()" class="fixed inset-0 bg-black/60 z-30 hidden md:hidden"></div>
+  <button onclick="toggleSidebar()" class="md:hidden fixed top-3 right-3 z-50 bg-[#1e1f20] border border-[#333537] text-white px-3 py-2 rounded-xl text-sm press-anim">☰</button>
+
+  <aside id="sidebar" class="fixed md:static inset-y-0 right-0 z-40 w-72 shrink-0 bg-[#1e1f20] border-l border-[#2c2e30] flex flex-col justify-between p-4 transition-transform duration-200 translate-x-full md:translate-x-0">
+    <div class="min-h-0 flex flex-col">
+      <button onclick="newProject(); closeSidebar();" class="w-full bg-[#282a2c] hover:bg-[#34373a] text-white font-semibold py-3 px-4 rounded-full flex items-center justify-center gap-2 text-sm press-anim">
+        <span>+</span><span>موقع جديد</span>
+      </button>
+
+      <div class="mt-6">
+        <p class="text-xs text-gray-400 px-2 mb-2">قوالب سريعة</p>
+        <div class="grid grid-cols-2 gap-1.5 text-xs">
+          <button onclick="selectTemplate('university'); closeSidebar();" class="text-right px-2.5 py-2 rounded-lg bg-[#171819] hover:bg-[#2c2e30] press-anim">🎓 جامعة</button>
+          <button onclick="selectTemplate('company'); closeSidebar();" class="text-right px-2.5 py-2 rounded-lg bg-[#171819] hover:bg-[#2c2e30] press-anim">🏢 شركة</button>
+          <button onclick="selectTemplate('restaurant'); closeSidebar();" class="text-right px-2.5 py-2 rounded-lg bg-[#171819] hover:bg-[#2c2e30] press-anim">🍽️ مطعم</button>
+          <button onclick="selectTemplate('store'); closeSidebar();" class="text-right px-2.5 py-2 rounded-lg bg-[#171819] hover:bg-[#2c2e30] press-anim">🛍️ متجر</button>
+        </div>
+      </div>
+
+      <div class="mt-6 flex-1 overflow-y-auto">
+        <p class="text-xs text-gray-400 px-2 mb-2">المشاريع</p>
+        <div id="projectsList" class="space-y-1 text-sm"></div>
+      </div>
+    </div>
+
+    <div class="pt-3 border-t border-[#2e3033] flex items-center justify-between gap-2 text-xs text-gray-300">
+      <button onclick="exportCurrentHTML()" class="flex-1 py-2 px-2 rounded-lg hover:bg-[#282a2c] press-anim">⬇️ تصدير</button>
+      <button onclick="openAuthModal()" class="flex-1 py-2 px-2 rounded-lg hover:bg-[#282a2c] press-anim">👤 الحساب</button>
+    </div>
+  </aside>
+
+  <main class="flex-1 min-w-0 flex flex-col min-h-screen">
+    <header class="h-14 px-4 md:px-6 border-b border-[#252729] flex items-center justify-between gap-3 shrink-0">
+      <div class="flex items-center gap-3 pr-10 md:pr-0 min-w-0">
+        <span class="font-bold text-base md:text-lg truncate">AI SiteBuilder</span>
+        <span id="netBadge" class="text-[11px] px-2.5 py-0.5 rounded-full border">متصل</span>
+        <span id="dbBadge" class="text-[11px] px-2.5 py-0.5 rounded-full border bg-slate-500/15 text-slate-300 border-slate-500/30">محلي</span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="backToWelcomeBtn" onclick="setActiveView('welcome')" class="hidden text-xs bg-[#282a2c] hover:bg-[#35383b] px-3 py-1.5 rounded-full border border-[#3c3f42] press-anim">القوالب</button>
+        <button onclick="openAuthModal()" class="flex items-center gap-2 text-xs bg-[#1e1f20] hover:bg-[#2b2d30] border border-[#333537] px-3 py-1.5 rounded-full press-anim">
+          <span id="userAvatar" class="w-5 h-5 rounded-full bg-gradient-to-tr from-[#4285f4] via-[#9b72cb] to-[#e66876] flex items-center justify-center font-bold text-[10px] text-white">ز</span>
+          <span id="userNameLabel">تسجيل الدخول</span>
+        </button>
+      </div>
+    </header>
+
+    <div id="offlineBanner" class="hidden bg-amber-500/15 border-b border-amber-500/30 text-amber-200 text-xs px-4 py-2 text-center">
+      لا يوجد اتصال بالإنترنت: التوليد والتحديث بالذكاء الاصطناعي متوقفان حالياً.
+    </div>
+
+    <section id="welcomeView" class="flex-1 flex flex-col justify-between max-w-5xl w-full mx-auto px-4 md:px-8 py-7 view-enter">
+      <div class="my-auto">
+        <h1 class="text-4xl md:text-6xl font-extrabold tracking-tight mb-3"><span class="gemini-gradient">أهلاً بك،</span></h1>
+        <p class="text-xl md:text-3xl text-gray-300 font-semibold mb-7">ابنِ موقعك أو نظامك الكامل بالذكاء الاصطناعي</p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <button onclick="selectTemplate('university')" class="tpl-card text-right bg-[#1e1f20] border border-[#2f3134] hover:border-[#4285f4]/70 p-5 rounded-2xl">
+            <div class="text-2xl mb-2">🎓</div><div class="font-bold text-base mb-1">بوابة جامعة</div>
+            <p class="text-xs text-gray-400">كليات، جداول، وتسجيل دخول وخروج للطلاب.</p>
+          </button>
+          <button onclick="selectTemplate('company')" class="tpl-card text-right bg-[#1e1f20] border border-[#2f3134] hover:border-[#9b72cb]/70 p-5 rounded-2xl">
+            <div class="text-2xl mb-2">🏢</div><div class="font-bold text-base mb-1">موقع شركة</div>
+            <p class="text-xs text-gray-400">خدمات، مشاريع، وبوابة موظفين.</p>
+          </button>
+          <button onclick="selectTemplate('restaurant')" class="tpl-card text-right bg-[#1e1f20] border border-[#2f3134] hover:border-[#e66876]/70 p-5 rounded-2xl">
+            <div class="text-2xl mb-2">🍽️</div><div class="font-bold text-base mb-1">مطعم</div>
+            <p class="text-xs text-gray-400">منيو تفاعلي، طلب، وحجز طاولة.</p>
+          </button>
+          <button onclick="selectTemplate('store')" class="tpl-card text-right bg-[#1e1f20] border border-[#2f3134] hover:border-[#4285f4]/70 p-5 rounded-2xl">
+            <div class="text-2xl mb-2">🛍️</div><div class="font-bold text-base mb-1">متجر إلكتروني</div>
+            <p class="text-xs text-gray-400">منتجات، سلة، وحساب عميل.</p>
+          </button>
+          <button onclick="selectTemplate('clinic')" class="tpl-card text-right bg-[#1e1f20] border border-[#2f3134] hover:border-[#9b72cb]/70 p-5 rounded-2xl">
+            <div class="text-2xl mb-2">🩺</div><div class="font-bold text-base mb-1">عيادة</div>
+            <p class="text-xs text-gray-400">تخصصات، أطباء، وحجز موعد.</p>
+          </button>
+          <button onclick="selectTemplate('custom')" class="tpl-card text-right bg-[#1e1f20] border border-[#2f3134] hover:border-[#e66876]/70 p-5 rounded-2xl">
+            <div class="text-2xl mb-2">⚡</div><div class="font-bold text-base mb-1">فكرة مخصصة</div>
+            <p class="text-xs text-gray-400">اكتب أي نظام يخطر ببالك.</p>
+          </button>
+        </div>
+      </div>
+
+      <form onsubmit="handleSubmit(event)" class="mt-7 bg-[#1e1f20] border border-[#343639] focus-within:border-[#7c9cf5] rounded-3xl p-3 flex flex-col gap-2 shadow-xl">
+        <textarea id="promptInput" rows="2" placeholder="صف موقعك أو نظامك هنا..." class="w-full bg-transparent resize-none outline-none px-3 py-1 text-sm md:text-base text-white placeholder-gray-400"></textarea>
+        <div class="flex items-center justify-between px-2">
+          <span class="text-xs text-gray-400">المفاتيح تُقرأ من .env / السحابة</span>
+          <button id="createBtn" type="submit" class="bg-[#4285f4] hover:bg-[#3367d6] disabled:opacity-40 text-white text-sm font-semibold px-5 py-2 rounded-full press-anim">بناء الموقع</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="studioView" class="hidden flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 view-enter">
+      <div class="lg:col-span-4 border-b lg:border-b-0 lg:border-l border-[#252729] flex flex-col bg-[#171819] min-h-[340px]">
+        <div id="chatLog" class="flex-1 overflow-y-auto p-4 space-y-3 text-sm"></div>
+        <form onsubmit="handleSubmit(event)" class="p-3 border-t border-[#252729] flex gap-2">
+          <input id="studioInput" type="text" placeholder="أضف صفحة أو ميزة أو عدّل..." class="flex-1 bg-[#1e1f20] border border-[#343639] rounded-full px-4 py-2 text-sm outline-none focus:border-[#4285f4]" />
+          <button id="updateBtn" type="submit" class="bg-[#4285f4] hover:bg-[#3367d6] disabled:opacity-40 text-white px-4 py-2 rounded-full text-sm font-semibold press-anim">تحديث</button>
+        </form>
+      </div>
+      <div class="lg:col-span-8 flex flex-col bg-[#101112] min-h-[500px]">
+        <div class="p-2.5 border-b border-[#252729] flex flex-wrap items-center justify-between gap-2 bg-[#18191b]">
+          <div class="flex items-center gap-1.5 flex-wrap" id="pageTabs"></div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="setPreviewWidth('100%')" class="text-xs px-2.5 py-1 rounded-lg bg-[#26282a] press-anim">💻</button>
+            <button onclick="setPreviewWidth('390px')" class="text-xs px-2.5 py-1 rounded-lg bg-[#26282a] press-anim">📱</button>
+            <button onclick="copyGeneratedCode()" class="text-xs px-3 py-1 rounded-lg bg-[#26282a] press-anim">نسخ الكود</button>
+          </div>
+        </div>
+        <div class="flex-1 p-4 flex justify-center overflow-auto bg-[#0d0e0f]">
+          <iframe id="previewFrame" sandbox="allow-scripts allow-forms allow-same-origin" class="w-full h-full min-h-[450px] bg-white rounded-xl border border-[#2c2e30]"></iframe>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="authModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4">
+    <div class="w-full max-w-sm bg-[#1e1f20] border border-[#343639] rounded-3xl p-6 view-enter">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-bold text-lg">تسجيل الدخول (Supabase)</h2>
+        <button onclick="closeAuthModal()" class="text-gray-400 hover:text-white text-lg press-anim">✕</button>
+      </div>
+      <form onsubmit="handleAuthSubmit(event)" class="space-y-3">
+        <input id="authEmail" type="email" required placeholder="البريد الإلكتروني" class="w-full bg-[#131314] border border-[#343639] rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[#4285f4]" />
+        <input id="authPassword" type="password" required minlength="6" placeholder="كلمة المرور" class="w-full bg-[#131314] border border-[#343639] rounded-xl px-4 py-2.5 text-sm outline-none focus:border-[#4285f4]" />
+        <div class="flex gap-2">
+          <button type="submit" data-mode="login" class="flex-1 bg-[#4285f4] hover:bg-[#3367d6] text-white font-semibold py-2.5 rounded-xl text-sm press-anim">دخول</button>
+          <button type="submit" data-mode="signup" class="flex-1 bg-[#2b2d30] hover:bg-[#383b3f] text-white font-semibold py-2.5 rounded-xl text-sm press-anim">حساب جديد</button>
+        </div>
+      </form>
+      <button id="logoutBtn" onclick="handleLogout()" class="hidden w-full mt-3 text-xs text-rose-300 hover:underline py-1">تسجيل الخروج</button>
+    </div>
+  </div>
+
+  <script>
+    const PRESETS = {
+      university: 'ابنِ موقع جامعة "المنارة": الرئيسية، الكليات، وبوابة تسجيل دخول وخروج للطلاب مع لوحة مواد.',
+      company: 'ابنِ موقع شركة "الأفق": الرئيسية، الخدمات، وبوابة دخول وخروج للموظفين.',
+      restaurant: 'ابنِ موقع مطعم "الذواقة": الرئيسية، منيو تفاعلي مع سلة طلب، وحجز طاولة.',
+      store: 'ابنِ متجر "رواق": الرئيسية، المنتجات، سلة المشتريات، ودخول وخروج العملاء.',
+      clinic: 'ابنِ موقع عيادة "الشفاء": الرئيسية، التخصصات، ونموذج حجز موعد.',
+      custom: ''
+    };
+
+    let sb = null;
+    let sessionUser = null;
+    let projectsCache = [];
+    let currentProject = null;
+    let activePageId = 'home';
+
+    function updateNetworkUI() {
+      const online = navigator.onLine;
+      const badge = document.getElementById('netBadge');
+      badge.textContent = online ? 'متصل' : 'غير متصل';
+      badge.className = online ? 'text-[11px] px-2.5 py-0.5 rounded-full border bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'text-[11px] px-2.5 py-0.5 rounded-full border bg-amber-500/15 text-amber-300 border-amber-500/30';
+      document.getElementById('offlineBanner').classList.toggle('hidden', online);
+      document.getElementById('createBtn').disabled = !online;
+      document.getElementById('updateBtn').disabled = !online;
+    }
+
+    async function initSupabase() {
+      try {
+        const res = await fetch('/api/config');
+        const cfg = await res.json();
+        if (cfg.configured && window.supabase) {
+          sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+          document.getElementById('dbBadge').textContent = 'Supabase متصل';
+          const { data } = await sb.auth.getSession();
+          sessionUser = data?.session?.user || null;
+          sb.auth.onAuthStateChange(async (_event, session) => {
+            sessionUser = session?.user || null;
+            updateAuthUI();
+            await loadProjects();
+          });
+        }
+      } catch (_) {}
+      updateAuthUI();
+      await loadProjects();
+    }
+
+    function updateAuthUI() {
+      document.getElementById('userNameLabel').textContent = sessionUser ? sessionUser.email : 'تسجيل الدخول';
+      document.getElementById('userAvatar').textContent = sessionUser ? (sessionUser.email[0] || 'U').toUpperCase() : 'ز';
+      document.getElementById('logoutBtn').classList.toggle('hidden', !sessionUser);
+    }
+
+    function openAuthModal() { const m = document.getElementById('authModal'); m.classList.remove('hidden'); m.classList.add('flex'); }
+    function closeAuthModal() { const m = document.getElementById('authModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      if (!sb) return alert('أضف SUPABASE_URL و SUPABASE_ANON_KEY في .env أولاً.');
+      const mode = e.submitter?.dataset?.mode || 'login';
+      const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPassword').value;
+      const fn = mode === 'signup' ? sb.auth.signUp.bind(sb.auth) : sb.auth.signInWithPassword.bind(sb.auth);
+      const { error } = await fn({ email, password });
+      if (error) return alert(error.message);
+      closeAuthModal();
+    }
+
+    async function handleLogout() {
+      if (sb) await sb.auth.signOut();
+      currentProject = null;
+      setActiveView('welcome');
+      closeAuthModal();
+    }
+
+    function toggleSidebar() {
+      const sbEl = document.getElementById('sidebar');
+      const closed = sbEl.classList.contains('translate-x-full');
+      sbEl.classList.toggle('translate-x-full', !closed);
+      document.getElementById('sidebarBackdrop').classList.toggle('hidden', !closed);
+    }
+    function closeSidebar() {
+      document.getElementById('sidebar').classList.add('translate-x-full');
+      document.getElementById('sidebarBackdrop').classList.add('hidden');
+    }
+
+    function setActiveView(view) {
+      const inStudio = view === 'studio' && currentProject;
+      document.getElementById('welcomeView').classList.toggle('hidden', !!inStudio);
+      document.getElementById('studioView').classList.toggle('hidden', !inStudio);
+      document.getElementById('backToWelcomeBtn').classList.toggle('hidden', !inStudio);
+      if (inStudio) renderStudio();
+    }
+
+    function selectTemplate(key) {
+      document.getElementById('promptInput').value = PRESETS[key] || '';
+      setActiveView('welcome');
+      document.getElementById('promptInput').focus();
+    }
+
+    function newProject() { currentProject = null; document.getElementById('promptInput').value = ''; setActiveView('welcome'); }
+
+    async function loadProjects() {
+      if (sb && sessionUser) {
+        const { data } = await sb.from('projects').select('*').order('updated_at', { ascending: false });
+        projectsCache = (data || []).map(r => ({
+          dbId: r.id, name: r.name, accent: r.accent, pages: r.pages,
+          interactiveScript: r.interactive_script || '', messages: r.messages || []
+        }));
+      } else {
+        projectsCache = JSON.parse(localStorage.getItem('ai_sb_guest_projects') || '[]');
+      }
+      renderProjectsList();
+    }
+
+    async function saveProject() {
+      if (sb && sessionUser) {
+        const payload = {
+          ...(currentProject.dbId ? { id: currentProject.dbId } : {}),
+          user_id: sessionUser.id,
+          name: currentProject.name,
+          accent: currentProject.accent,
+          pages: currentProject.pages,
+          interactive_script: currentProject.interactiveScript || '',
+          messages: currentProject.messages || [],
+          updated_at: new Date().toISOString()
+        };
+        const { data } = await sb.from('projects').upsert(payload).select().single();
+        if (data) currentProject.dbId = data.id;
+        await loadProjects();
+      } else {
+        const idx = projectsCache.findIndex(p => p.id === currentProject.id);
+        if (idx >= 0) projectsCache[idx] = currentProject;
+        else projectsCache.unshift(currentProject);
+        localStorage.setItem('ai_sb_guest_projects', JSON.stringify(projectsCache.slice(0, 20)));
+        renderProjectsList();
+      }
+    }
+
+    function renderProjectsList() {
+      const el = document.getElementById('projectsList');
+      if (!projectsCache.length) { el.innerHTML = '<p class="text-xs text-gray-500 px-2">لا توجد مشاريع.</p>'; return; }
+      el.innerHTML = projectsCache.map((p, i) => `<button onclick="loadProjectByIndex(${i}); closeSidebar();" class="w-full text-right px-3 py-2 rounded-lg hover:bg-[#282a2c] truncate press-anim">${escapeHtml(p.name)}</button>`).join('');
+    }
+
+    function loadProjectByIndex(i) {
+      currentProject = projectsCache[i];
+      activePageId = currentProject?.pages?.[0]?.id || 'home';
+      setActiveView('studio');
+    }
+
+    async function handleSubmit(e) {
+      e.preventDefault();
+      if (!navigator.onLine) { updateNetworkUI(); return alert('التوليد يتطلب اتصالاً بالإنترنت.'); }
+      const inStudio = !document.getElementById('studioView').classList.contains('hidden');
+      const inputEl = inStudio ? document.getElementById('studioInput') : document.getElementById('promptInput');
+      const btnEl = inStudio ? document.getElementById('updateBtn') : document.getElementById('createBtn');
+      const text = inputEl.value.trim();
+      if (!text) return;
+
+      const prev = btnEl.textContent;
+      btnEl.disabled = true; btnEl.textContent = 'جاري البناء...';
+      try {
+        const res = await fetch('/api/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: text,
+            currentSite: currentProject ? {
