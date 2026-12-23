@@ -1,0 +1,11 @@
+{
+  "name": "ai-sitebuilder",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "vercel dev"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7"
+  }
+}
